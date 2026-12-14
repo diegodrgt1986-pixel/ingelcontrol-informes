@@ -96,7 +96,7 @@ function repItem(r) {
   const c = r.estado === 'Conforme' ? 'g' : r.estado === 'Observado' ? 'o' : 'r';
   return `<div class="card"><div class="row"><b>${esc(r.num)}</b><span class="sp"></span><span class="tag ${c}">${esc(r.estado)}</span></div>
   <div>${esc(r.cliente)} · ${esc(r.instalacion)}</div><div class="muted">${fmt(r.fecha)} · ${esc(r.tecnico)} · ${r.photos.length} fotos</div>
-  <button class="btn sm" data-a="pdf" data-id="${r.id}">📄 Ver / compartir PDF</button></div>`;
+  <button class="btn sm" data-a="pdf" data-id="${r.id}">📄 Ver / compartir PDF</button>${me().role === 'admin' ? `<button class="btn sm red" data-a="delrep" data-id="${r.id}">🗑 Eliminar</button>` : ''}</div>`;
 }
 
 function vHome() {
@@ -175,7 +175,8 @@ function vNov() {
     return `<div class="card"><div class="row"><b>#${n.num} ${esc(n.cn)}</b><span class="sp"></span><span class="tag ${c}">${n.estado}</span></div>
     <div>${esc(n.eq)} · Urgencia ${esc(n.u)}</div><div class="muted">${esc(n.d)}</div><div class="muted">${fmt(n.dt)}${t ? ' · Asignada a ' + esc(t.name) : ''}</div>
     ${n.estado !== 'resuelta' ? `<label class="l">Asignar a</label><select data-asg="${n.id}"><option value="">— elegir técnico —</option>${techs.map(x => `<option value="${x.id}" ${x.id === n.to ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>
-    <button class="btn sm" data-a="assign" data-id="${n.id}">Asignar y avisar</button><button class="btn sm sec" data-a="resolve" data-id="${n.id}">Marcar resuelta</button>` : ''}</div>`;
+    <button class="btn sm" data-a="assign" data-id="${n.id}">Asignar y avisar</button><button class="btn sm sec" data-a="resolve" data-id="${n.id}">Marcar resuelta</button>` : ''}
+    <button class="btn sm red" data-a="delnov" data-id="${n.id}">🗑 Eliminar</button></div>`;
   }).join('');
   return `<h3>Novedades</h3>${l || '<p class="muted">Aún no hay novedades.</p>'}
   <button class="btn sec" data-a="addnov">＋ Registrar novedad manualmente</button>`;
@@ -359,6 +360,14 @@ const A = {
   },
   dl(el) { download(S.reports.find(x => x.id === el.dataset.id)); },
   async toggle(el) { const u = S.users.find(x => x.id === el.dataset.id); u.active = el.checked; await save(); toast(u.active ? 'Acceso activado' : 'Acceso retirado'); render(); },
+  async delnov(el) { const n = S.novs.find(x => x.id === el.dataset.id); if (n && confirm(`¿Eliminar la novedad #${n.num}?`)) { S.novs = S.novs.filter(x => x !== n); await save(); render(); } },
+  async delrep(el) {
+    const r = S.reports.find(x => x.id === el.dataset.id);
+    if (r && confirm(`¿Eliminar el informe ${r.num}? Esta acción no se puede deshacer.`)) {
+      for (const p of r.photos) await DB.del('p:' + p.id);
+      S.reports = S.reports.filter(x => x !== r); await save(); render();
+    }
+  },
   async deluser(el) { const u = S.users.find(x => x.id === el.dataset.id); if (confirm(`¿Eliminar a ${u.name}?`)) { S.users = S.users.filter(x => x !== u); await save(); render(); } },
   async adduser() {
     const n = $('#u_n').value.trim(), p = $('#u_p').value.trim(), days = +$('#u_e').value;
