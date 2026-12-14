@@ -1,4 +1,4 @@
-const V = 'v1';
+const V = 'v2';
 const FILES = ['./', 'index.html', 'style.css', 'app.js', 'config.js', 'jspdf.umd.min.js',
   'manifest.webmanifest', 'assets/escudo-blanco.png', 'assets/icon-192.png', 'assets/icon-512.png'];
 self.addEventListener('install', e => {
@@ -10,7 +10,7 @@ self.addEventListener('activate', e => {
   self.clients.claim();
 });
 self.addEventListener('fetch', e => {
-  if (e.request.method !== 'GET') return;
+  if (e.request.method !== 'GET' || new URL(e.request.url).origin !== location.origin) return;
   e.respondWith(
     fetch(e.request).then(r => {
       const copy = r.clone();
