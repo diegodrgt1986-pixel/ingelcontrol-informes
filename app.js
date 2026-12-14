@@ -205,7 +205,7 @@ function vCnew() {
 }
 function vCmine() {
   const u = me(); const l = S.novs.filter(n => n.cid === u.id).sort((a, b) => b.dt - a.dt);
-  return `<h3>Mis novedades</h3>` + (l.map(n => `<div class="card"><b>#${n.num} ${esc(n.eq)}</b><div class="muted">${esc(n.d)}</div><div class="muted">${fmt(n.dt)}</div></div>`).join('') || '<p class="muted">No has enviado novedades.</p>');
+  return `<h3>Mis novedades</h3>` + (l.map(n => `<div class="card"><b>#${n.num} ${esc(n.eq)}</b><div class="muted">${esc(n.d)}</div><div class="muted">${fmt(n.dt)}</div><button class="btn sm red" data-a="delnov" data-id="${n.id}">🗑 Eliminar</button></div>`).join('') || '<p class="muted">No has enviado novedades.</p>');
 }
 
 function render() {
