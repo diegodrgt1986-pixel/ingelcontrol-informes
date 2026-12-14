@@ -138,13 +138,13 @@ const pendCount = () => S.reports.filter(r => r.status === 'revision').length;
 function nav() {
   const u = me(), pc = pendCount(), pl = 'Revisar' + (pc ? ` (${pc})` : '');
   return ({
-    admin: [['nov', '🔔', 'Novedades'], ['pend', '✅', pl], ['new', '📷', 'Informe'], ['rep', '📄', 'Informes'], ['usr', '👥', 'Usuarios'], ['cfg', '⚙️', 'Ajustes']],
-    supervisor: [['pend', '✅', pl], ['nov', '🔔', 'Novedades'], ['new', '📷', 'Informe'], ['rep', '📄', 'Informes']],
+    admin: [['nov', '🔔', 'Novedades'], ['pend', '✅', pl], ['new', '📷', 'Informe'], ['fold', '📁', 'Clientes'], ['usr', '👥', 'Usuarios'], ['cfg', '⚙️', 'Ajustes']],
+    supervisor: [['pend', '✅', pl], ['nov', '🔔', 'Novedades'], ['new', '📷', 'Informe'], ['fold', '📁', 'Clientes']],
     tec: [['home', '📋', 'Órdenes'], ['new', '📷', 'Informe'], ['rep', '📄', 'Mis informes']],
     cli: [['cnew', '➕', 'Reportar'], ['cmine', '📋', 'Mis novedades'], ['crep', '📄', 'Informes']]
   })[u.role];
 }
-const LISTS = ['nov', 'pend', 'rep', 'usr', 'home', 'cmine', 'crep'];
+const LISTS = ['nov', 'pend', 'rep', 'fold', 'usr', 'home', 'cmine', 'crep'];
 function go(v, c) {
   view = v; cur = c ?? null; if (v === 'new' && !draft) draft = newDraft(); render(); scrollTo(0, 0);
   if (LISTS.includes(v)) load().then(ok => { if (ok && view === v) render(); }).catch(() => {});
@@ -212,7 +212,7 @@ function vNew() {
   const d = draft, u = me(), clients = S.users.filter(x => x.role === 'cli' && x.active);
   return `<h3>${d.edit ? 'Corregir informe' : 'Nuevo informe'}</h3>
   ${u.role === 'tec' ? '<div class="note">Tu informe pasará a revisión del supervisor antes de llegar al cliente.</div>' : ''}
-  <label class="l">Cliente</label><input data-f="cliente" value="${esc(d.cliente)}" placeholder="Nombre del cliente">
+  <label class="l">Cliente (el informe se guarda en su carpeta)</label><input data-f="cliente" list="dl_cli" value="${esc(d.cliente)}" placeholder="Escribe o elige el cliente"><datalist id="dl_cli">${folders().map(f => `<option value="${esc(f.name)}">`).join('')}</datalist>
   ${clients.length ? `<label class="l">Cuenta del cliente en la app (para que vea su informe aprobado)</label><select data-f="clientId"><option value="">— sin cuenta —</option>${clients.map(c => `<option value="${c.id}" ${c.id === d.clientId ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select>` : ''}
   <label class="l">Instalación / equipo</label><input data-f="instalacion" value="${esc(d.instalacion)}" placeholder="Ej: Planta Norte – Tablero principal">
   <label class="l">Tipo de trabajo</label><select data-f="tipo">${TIPOS.map(t => `<option ${t === d.tipo ? 'selected' : ''}>${t}</option>`).join('')}</select>
@@ -245,12 +245,35 @@ function vPdf() {
   <button class="btn sec" data-a="dl" data-id="${r.id}">Descargar / abrir PDF</button>` : '<p class="muted" style="text-align:center">Generando PDF…</p>'}
   ${u.role === 'tec' && r.status === 'revision' ? '<button class="btn wa" data-a="notify" data-id="' + r.id + '">Avisar al supervisor por WhatsApp</button>' : ''}
   ${isStaff(u) && r.status === 'revision' ? `<button class="btn" data-a="approve" data-id="${r.id}">✅ Aprobar</button><button class="btn sec" data-a="reject" data-id="${r.id}">↩ Devolver al técnico</button>` : ''}
-  <button class="btn sec" data-a="go" data-v="${u.role === 'tec' ? 'home' : u.role === 'cli' ? 'crep' : 'rep'}">Volver</button>`;
+  <button class="btn sec" data-a="go" data-v="${u.role === 'tec' ? 'home' : u.role === 'cli' ? 'crep' : isStaff(u) ? 'fold' : 'rep'}"${isStaff(u) ? ` data-c="${esc(ckey(r.cliente))}"` : ''}>Volver</button>`;
 }
 
 function vRep() {
   const u = me(), l = S.reports;
   return `<h3>${isStaff(u) ? 'Todos los informes' : u.role === 'cli' ? 'Mis informes' : 'Mis informes'}</h3>` + (l.map(repItem).join('') || '<p class="muted">No hay informes todavía.</p>');
+}
+
+const ckey = s => (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+function folders() {
+  const m = new Map();
+  const add = (name, k) => { const key = ckey(name); if (!key) return null; if (!m.has(key)) m.set(key, { key, name: name.trim(), reps: [], novs: [] }); return m.get(key)[k]; };
+  S.reports.forEach(r => add(r.cliente, 'reps')?.push(r));
+  S.novs.forEach(n => add(n.cn, 'novs')?.push(n));
+  return [...m.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
+function vFold() {
+  const all = folders(), f = cur && all.find(x => x.key === cur);
+  if (f) {
+    const pend = f.reps.filter(r => r.status === 'revision').length;
+    return `<button class="btn sm sec" data-a="go" data-v="fold">← Todas las carpetas</button><h3>📁 ${esc(f.name)}</h3>
+    <div class="muted">${f.reps.length} informes${pend ? ' · ' + pend + ' en revisión' : ''} · ${f.novs.length} novedades</div>
+    <h3>Informes</h3>${f.reps.map(repItem).join('') || '<p class="muted">Sin informes.</p>'}
+    <h3>Novedades</h3>${f.novs.map(n => `<div class="card"><div class="row"><b>#${n.num} ${esc(n.eq)}</b><span class="sp"></span><span class="tag ${n.estado === 'resuelta' ? 'g' : n.estado === 'asignada' ? 'b' : 'r'}">${n.estado}</span></div><div class="muted">${esc(n.d)}</div><div class="muted">${fmt(n.dt)}</div></div>`).join('') || '<p class="muted">Sin novedades.</p>'}`;
+  }
+  return `<h3>Carpetas de clientes</h3><input id="f_q" placeholder="Buscar cliente…" oninput="document.querySelectorAll('.fold').forEach(e=>e.style.display=e.dataset.n.includes(this.value.toLowerCase())?'':'none')">`
+    + (all.map(x => { const pend = x.reps.filter(r => r.status === 'revision').length;
+      return `<div class="card fold" data-n="${esc(x.name.toLowerCase())}" data-a="go" data-v="fold" data-c="${esc(x.key)}" style="cursor:pointer"><div class="row"><b>📁 ${esc(x.name)}</b><span class="sp"></span>${pend ? `<span class="tag o">${pend} en revisión</span>` : ''}</div><div class="muted">${x.reps.length} informes · ${x.novs.length} novedades</div></div>`; }).join('')
+    || '<p class="muted">Las carpetas se crean solas al guardar el primer informe o novedad de un cliente.</p>');
 }
 
 function vPend() {
@@ -326,7 +349,7 @@ function render() {
   if (u && !nav().some(n => n[0] === view) && !['pdf'].includes(view)) view = HOME[u.role];
   const col = brand().color; document.documentElement.style.setProperty('--p', col);
   document.title = B.appName || brand().name;
-  const map = { loading: vLoading, err: vErr, setup: vSetup, login: vLogin, join: vJoin, home: vHome, new: vNew, pdf: vPdf, rep: vRep, crep: vRep, pend: vPend, usr: vUsr, nov: vNov, cfg: vCfg, cnew: vCnew, cmine: vCmine };
+  const map = { loading: vLoading, err: vErr, setup: vSetup, login: vLogin, join: vJoin, home: vHome, new: vNew, pdf: vPdf, rep: vRep, crep: vRep, fold: vFold, pend: vPend, usr: vUsr, nov: vNov, cfg: vCfg, cnew: vCnew, cmine: vCmine };
   const body = (map[view] || vLogin)();
   $('#app').innerHTML = header() + (pre.includes(view) ? body : `<div class="main">${body}</div>`) + navbar();
   scrollTo(0, y); hydrate();
@@ -447,7 +470,7 @@ const A = {
   async reload() { await reload(); toast('Actualizado'); },
   async retry() { view = 'loading'; render(); boot(); },
   tologin() { history.replaceState(null, '', location.pathname); view = 'login'; render(); },
-  go(el) { go(el.dataset.v); },
+  go(el) { go(el.dataset.v, el.dataset.c); },
   async mypass() {
     const p = prompt('Nueva contraseña (mínimo 6 caracteres):'); if (!p) return;
     if (p.length < 6) return toast('Mínimo 6 caracteres');

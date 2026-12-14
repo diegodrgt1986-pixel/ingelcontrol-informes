@@ -1,4 +1,4 @@
-const V = 'v2';
+const V='v3';
 const FILES = ['./', 'index.html', 'style.css', 'app.js', 'config.js', 'jspdf.umd.min.js',
   'manifest.webmanifest', 'assets/escudo-blanco.png', 'assets/icon-192.png', 'assets/icon-512.png'];
 self.addEventListener('install', e => {
